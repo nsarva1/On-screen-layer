@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>LG C6 OLED – interactive TV experience</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--red:#a50034;--red2:#e0004f;--mute:rgba(255,255,255,.68);--glass:rgba(8,8,12,.58);--line:rgba(255,255,255,.14);--font:Figtree,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ============ TV stage: designed at 1920x1080, scaled to fit ============ */
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#000}
+#media{position:absolute;inset:0;transition:transform 1.1s cubic-bezier(.2,.8,.2,1)}
+#media video,#media canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hide{visibility:hidden}
+#fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .25s;pointer-events:none}
+
+/* true-size frame */
+#frame{position:absolute;left:50%;top:50%;border:2px solid rgba(255,255,255,.75);border-radius:4px;transform:translate(-50%,-50%);transition:all 1.1s cubic-bezier(.2,.8,.2,1),opacity .6s;opacity:0;pointer-events:none}
+#frame.on{opacity:1}
+#frame span{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:18px;white-space:nowrap;font-size:26px;font-weight:700;padding:10px 22px;border-radius:30px;background:rgba(0,0,0,.6);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#frame span b{font-weight:800}
+#frame.full span{top:auto;bottom:40px;margin:0}
+
+/* perfect-black demo */
+#demo{position:absolute;inset:0;pointer-events:none}
+#demo .lcd{position:absolute;left:0;top:0;bottom:0;width:50%;backdrop-filter:brightness(1.18) contrast(.62) saturate(.8) blur(1.4px);-webkit-backdrop-filter:brightness(1.18) contrast(.62) saturate(.8) blur(1.4px);background:rgba(70,78,96,.22)}
+#demo .bar{position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:rgba(255,255,255,.85)}
+#demo .lab{position:absolute;top:56px;padding:10px 20px;border-radius:30px;background:rgba(0,0,0,.55);font-size:22px;font-weight:700;transition:opacity .8s}
+#demo.quiet .lab{opacity:0}
+
+/* ============ ATTRACT LAYER (transient, alternating corners) ============ */
+#attract{position:absolute;inset:0;pointer-events:none}
+.tile,.lt{position:absolute;bottom:64px;transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1);opacity:0}
+.tile{width:300px}
+.lt{width:700px}
+#attract.l .tile{left:72px;transform:translateX(-40px)}
+#attract.l .lt{right:72px;transform:translateX(40px)}
+#attract.r .tile{right:72px;transform:translateX(40px)}
+#attract.r .lt{left:72px;transform:translateX(-40px)}
+#attract.cta .tile,#attract.info .lt{opacity:1;transform:none}
+
+/* QR call to action */
+.tile .card{border-radius:28px;background:var(--red);padding:24px 24px 22px;box-shadow:0 24px 70px rgba(0,0,0,.5);text-align:center}
+.tile h3{margin:0;font-size:31px;line-height:1.02;font-weight:800;letter-spacing:-.6px}
+.tile .rot{height:26px;margin:8px 0 24px;position:relative;font-size:19px;font-weight:600;color:rgba(255,255,255,.88)}
+.tile .rot span{position:absolute;left:0;right:0;opacity:0;transform:translateY(8px);transition:all .5s}
+.tile .rot span{transition:opacity .3s,transform .3s}.tile .rot span.on{opacity:1;transform:none;transition-delay:.3s}
+.qrw{position:relative;width:200px;height:200px;margin:0 auto;border-radius:18px;background:#fff;padding:12px;cursor:pointer;pointer-events:auto}
+.qrw svg{display:block;width:100%;height:100%}
+.qrw::before,.qrw::after{content:"";position:absolute;inset:-8px;border-radius:24px;border:3px solid rgba(255,255,255,.9);animation:ring 2.4s ease-out infinite}
+.qrw::after{animation-delay:1.2s}
+@keyframes ring{0%{transform:scale(.96);opacity:.9}100%{transform:scale(1.18);opacity:0}}
+.qrw .demo{position:absolute;inset:0;display:none;place-items:center;border-radius:18px;background:rgba(255,255,255,.86);color:var(--red);font-weight:800;font-size:18px;line-height:1.2;padding:18px}
+.qrw.dm .demo{display:grid}
+.tile .how{margin-top:16px;font-size:16px;font-weight:600;color:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;gap:8px}
+.tile .how i{width:18px;height:28px;border:2.5px solid #fff;border-radius:5px;display:inline-block}
+
+/* product lower third */
+.lt .card{border-radius:28px;background:var(--glass);border:1px solid var(--line);padding:24px 30px 22px;backdrop-filter:blur(20px) saturate(1.2);-webkit-backdrop-filter:blur(20px) saturate(1.2)}
+.lt .k{font-size:19px;font-weight:600;color:var(--mute);display:flex;align-items:center;gap:10px}
+.lt .k i{width:30px;height:30px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:800;color:#fff}
+.lt .row{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-top:8px}
+.lt h2{margin:0;font-size:44px;line-height:1;font-weight:800;letter-spacing:-1px}
+.lt h2 small{display:block;font-size:20px;font-weight:600;color:var(--mute);letter-spacing:0;margin-top:8px}
+.lt .p{text-align:right;white-space:nowrap}
+.lt .now{font-size:60px;font-weight:800;line-height:.9;letter-spacing:-1.8px}
+.lt .was{font-size:18px;color:var(--mute);margin-top:8px}
+.lt .save{display:inline-block;margin-left:8px;padding:4px 10px;border-radius:8px;background:var(--red);color:#fff;font-weight:800}
+.lt .foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:17px;color:var(--mute)}
+.lt .foot b{color:#fff}
+.en{display:inline-flex;align-items:center;gap:8px;font-size:13px}
+.en b{display:grid;place-items:center;width:40px;height:30px;font-size:19px;color:#111!important;clip-path:polygon(0 0,74% 0,100% 50%,74% 100%,0 100%)}
+.smp{font-size:12px;color:rgba(255,255,255,.4);margin-top:8px}
+
+/* ============ IN-CONTROL FEEDBACK (brief, then gone) ============ */
+#pill{position:absolute;left:50%;top:56px;transform:translate(-50%,-20px);padding:14px 28px;border-radius:40px;background:rgba(0,0,0,.6);border:1px solid var(--line);font-size:26px;font-weight:700;opacity:0;transition:all .4s;white-space:nowrap;display:flex;align-items:center;gap:14px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#pill.on{opacity:1;transform:translate(-50%,0)}
+#pill .vb{width:180px;height:8px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;display:none}
+#pill .vb i{display:block;height:100%;background:#fff;transition:width .2s}
+#pill.vol .vb{display:block}
+#hello{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);padding:40px 60px;border-radius:36px;background:rgba(0,0,0,.6);border:1px solid var(--line);text-align:center;opacity:0;transition:all .5s;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#hello.on{opacity:1;transform:translate(-50%,-50%)}
+#hello h2{margin:0 0 8px;font-size:56px;font-weight:800;letter-spacing:-1.2px}
+#hello p{margin:0;font-size:24px;color:var(--mute)}
+#sound{position:absolute;left:24px;top:20px;font-size:15px;padding:8px 14px;border-radius:20px;background:rgba(0,0,0,.5);color:rgba(255,255,255,.75);cursor:pointer}
+
+/* ============ desktop helpers (outside the TV stage) ============ */
+#tryBtn{position:fixed;right:20px;bottom:20px;z-index:20;padding:14px 22px;border:0;border-radius:40px;background:#fff;color:#111;font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.5);transition:opacity .4s}
+#tryBtn.away{opacity:0;pointer-events:none}
+#sim{position:fixed;right:0;top:0;bottom:0;width:440px;z-index:30;background:#111114;border-left:1px solid #222;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:translateX(100%);transition:transform .4s}
+#sim.on{transform:none}
+#sim .phone{width:390px;height:min(820px,calc(100vh - 110px));border-radius:46px;border:10px solid #2a2a30;overflow:hidden;position:relative;background:#0c0c0f}
+#sim .cap{color:#888;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;padding:0 90px 0 24px}
+#sim .x{position:absolute;right:16px;top:14px;background:#222;border:0;border-radius:20px;padding:8px 14px;font-size:13px;color:#ccc}
+#staff{position:fixed;left:20px;top:20px;bottom:20px;width:420px;z-index:40;background:#fff;color:#111;border-radius:20px;padding:24px;overflow:auto;display:none;font-size:15px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#staff.on{display:block}
+#staff h3{margin:18px 0 8px;font-size:18px}
+#staff h3:first-child{margin-top:0}
+#staff label{display:block;font-size:13px;color:#555;margin:10px 0 4px}
+#staff input{width:100%;padding:10px 12px;font-size:16px;border:1px solid #ccc;border-radius:10px}
+#staff .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+#staff .bar{height:8px;background:#eee;border-radius:4px;margin:2px 0 8px}
+#staff .bar i{display:block;height:100%;background:var(--red);border-radius:4px}
+#staff button{padding:10px 14px;border-radius:10px;border:1px solid #ccc;background:#f6f6f8;margin:8px 8px 0 0;font-size:14px}
+#staff .note{font-size:13px;color:#666;line-height:1.45}
+#staff kbd{background:#eee;border-radius:5px;padding:1px 6px;font-family:inherit;font-weight:700}
+
+/* ============ phone remote ============ */
+.rm{position:absolute;inset:0;display:flex;flex-direction:column;background:#0c0c0f;color:#fff;font-size:16px;overflow:hidden}
+body.phone .rm{position:fixed;padding-bottom:env(safe-area-inset-bottom)}
+body.phone{overflow:hidden;background:#0c0c0f}
+.rm header{padding:18px 18px 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #1f1f25}
+.rm .lg{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+.rm .lg i{width:32px;height:32px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-style:normal;font-size:13px}
+.rm .st{margin-left:auto;font-size:12px;font-weight:700;padding:6px 10px;border-radius:20px;background:rgba(26,163,90,.18);color:#5fe39a;display:flex;gap:6px;align-items:center}
+.rm .st i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.rm .hero{padding:16px 18px 6px}
+.rm .hero p{margin:0;color:#999;font-size:13px}
+.rm .hero h1{margin:2px 0 0;font-size:24px;font-weight:800;letter-spacing:-.4px;line-height:1.1}
+.rm .hero .pp{display:flex;align-items:baseline;gap:10px;margin-top:6px}
+.rm .hero .pp b{font-size:28px;font-weight:800}
+.rm .hero .pp s{color:#888}
+.rm .hero .pp em{font-style:normal;background:var(--red);padding:3px 8px;border-radius:7px;font-size:13px;font-weight:800}
+.rm nav{display:flex;gap:6px;padding:12px 18px 10px}
+.rm nav button{flex:1;padding:11px 0;border:0;border-radius:12px;background:#1a1a20;color:#aaa;font-weight:700;font-size:14px;min-height:44px}
+.rm nav button.on{background:#fff;color:#111}
+.rm main{flex:1;overflow:auto;padding:6px 18px 18px;-webkit-overflow-scrolling:touch}
+.rm h6{margin:16px 0 10px;font-size:13px;color:#888;font-weight:700}
+.rm .cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rm .cat{position:relative;height:92px;border-radius:16px;border:2px solid transparent;padding:12px;display:flex;align-items:flex-end;font-weight:800;font-size:17px;text-align:left;overflow:hidden}
+.rm .cat.on{border-color:#fff}
+.rm .cat.on::after{content:"Playing";position:absolute;right:10px;top:10px;font-size:11px;background:#fff;color:#111;padding:3px 8px;border-radius:10px}
+.rm .volbox{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:#16161b}
+.rm .round{width:56px;height:56px;border-radius:50%;border:0;background:#25252c;font-size:28px;font-weight:700;flex:none;display:grid;place-items:center}
+.rm .round:active{background:#fff;color:#111}
+.rm .vmid{flex:1;text-align:center}
+.rm .vmid b{font-size:30px;font-weight:800;display:block}
+.rm input[type=range]{width:100%;accent-color:#fff;height:30px}
+.rm .tog{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:16px;background:#16161b;margin-top:10px;width:100%;border:0;text-align:left;min-height:56px}
+.rm .tog small{display:block;color:#888;font-size:12px;font-weight:500;margin-top:2px}
+.rm .tog b{font-size:15px}
+.rm .sw{width:46px;height:28px;border-radius:14px;background:#33333b;position:relative;flex:none;transition:background .2s}
+.rm .sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s}
+.rm .sw.on{background:var(--red2)}.rm .sw.on::after{left:21px}
+.rm .note{font-size:13px;color:#aaa;background:#16161b;border-radius:14px;padding:12px 14px;line-height:1.45;margin-bottom:10px}
+.rm .note b{color:#fff}
+.rm .szl{display:flex;flex-direction:column;gap:8px}
+.rm .sz{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:#16161b;border:2px solid transparent;text-align:left;width:100%;min-height:64px}
+.rm .sz.on{border-color:#fff}
+.rm .sz .in{font-size:26px;font-weight:800;width:62px}
+.rm .sz .dm{flex:1;font-size:12px;color:#888;line-height:1.35}
+.rm .sz .dm b{color:#ddd;font-size:13px}
+.rm .sz .pz{text-align:right}
+.rm .sz .pz b{display:block;font-size:18px}
+.rm .sz .pz s{font-size:12px;color:#777}
+.rm .card{padding:16px;border-radius:18px;background:#16161b;margin-bottom:10px}
+.rm .card.on{background:#fff;color:#111}
+.rm .card h4{margin:0;font-size:19px}
+.rm .card .p{font-size:22px;font-weight:800;margin:4px 0}
+.rm .card p{margin:4px 0 0;font-size:13px;color:#999;line-height:1.4}
+.rm .card.on p{color:#555}
+.rm .fl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.rm .fl span{font-size:13px;padding:8px 10px;border-radius:10px;background:#16161b;color:#ddd}
+.rm .promo{padding:16px;border-radius:18px;background:linear-gradient(135deg,#a50034,#5c001d);margin-bottom:10px}
+.rm .promo h4{margin:2px 0 4px;font-size:18px}
+.rm .promo p{margin:0;font-size:13px;opacity:.85}
+.rm .btn{display:block;width:100%;padding:15px;border-radius:14px;border:0;background:#fff;color:#111;font-weight:800;font-size:15px;margin-top:10px;text-align:center;text-decoration:none;min-height:48px}
+.rm .btn.ghost{background:#1d1d23;color:#fff}
+.rm footer{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid #1f1f25}
+.rm footer .btn{margin:0}
+.rm .msg{flex:1;display:grid;place-items:center;text-align:center;padding:30px}
+.rm .msg h2{font-size:26px;margin:14px 0 8px;line-height:1.1}
+.rm .msg p{color:#999;margin:0 0 16px;line-height:1.45}
+.rm .spin{width:42px;height:42px;border-radius:50%;border:4px solid #333;border-top-color:#fff;animation:sp 1s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.rm .tiny{font-size:11px;color:#666;text-align:center;margin-top:14px}
+</style>
+</head>
+<body>
+
+<!-- ======================= TV SCREEN ======================= -->
+<div id="stage">
+  <div id="media">
+    <video id="vA" muted playsinline loop preload="auto"></video>
+    <video id="vB" muted playsinline loop preload="auto" class="hide"></video>
+    <canvas id="cv" width="1280" height="720" class="hide"></canvas>
+  </div>
+  <div id="frame"><span></span></div>
+  <div id="fade"></div>
+  <div id="demo" class="hide">
+    <div class="lcd"></div><div class="bar"></div>
+    <div class="lab" style="right:calc(50% + 24px)">Typical LED-LCD (simulated)</div>
+    <div class="lab" style="left:calc(50% + 24px)">LG OLED: perfect black</div>
+  </div>
+
+  <div id="attract" class="r">
+    <div class="tile">
+      <div class="card">
+        <h3>Take control of this TV</h3>
+        <div class="rot" id="rot"></div>
+        <div class="qrw" id="qrw"></div>
+        <div class="how"><i></i>Scan with your phone camera</div>
+      </div>
+    </div>
+    <div class="lt">
+      <div class="card">
+        <div class="k"><i>LG</i><span id="ltKick">OLED evo AI C6 · 2026</span></div>
+        <div class="row">
+          <h2><span id="ltSize">77</span>" OLED evo AI C6<small id="ltFeat"></small></h2>
+          <div class="p"><div class="now" id="ltNow"></div><div class="was">Was <s id="ltWas"></s><span class="save" id="ltSave"></span></div></div>
+        </div>
+        <div class="foot"><span id="ltFin"></span><span class="en"><b id="ltEn"></b>Energy class</span></div>
+        <div class="smp">Sample pricing for demo</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pill"><span id="pillTxt"></span><span class="vb"><i id="pillVb"></i></span></div>
+  <div id="hello"><h2 id="helloH"></h2><p id="helloP"></p></div>
+  <div id="sound">Click once to enable sound</div>
+</div>
+
+<button id="tryBtn">Try the remote</button>
+<aside id="sim">
+  <button class="x" id="simX">Close</button>
+  <p class="cap">On-screen remote: the same page a customer gets when they scan the QR code.</p>
+  <div class="phone" id="simPhone"></div>
+</aside>
+<div id="staff"></div>
+
+
+<script src="config.js"></script>
+<!-- QR encoder: qrcode-generator 1.4.4 by Kazuhiko Arase (MIT) -->
+<script src="vendor/qrcode.js"></script>
+
+<script>
+{
+/* =====================================================================
+   CONFIG: edit this block to change product, prices, offers, content
+   ===================================================================== */
+const CONFIG = window.TV_CONFIG;
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const gbp = n => '£' + Math.round(n).toLocaleString('en-GB');
+const gbp2 = n => '£' + n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sizeOf = i => CONFIG.sizes.find(s => s.in === +i) || CONFIG.sizes[0];
+const catOf = id => CONFIG.categories.find(c => c.id === id) || CONFIG.categories[0];
+const monthly = s => s.now / CONFIG.finance.months;
+const dims = d => ({ w: d * 2.54 * 16 / Math.hypot(16, 9), h: d * 2.54 * 9 / Math.hypot(16, 9) });
+const dist = d => [d * 2.54 / 100, d * 2.54 * 1.5 / 100];
+const fill = (t, s) => t.replace(/\{(\w+)\}/g, (_, k) => ({ save: gbp(s.was - s.now).slice(1), was: gbp(s.was).slice(1), now: gbp(s.now).slice(1), in: s.in, monthly: gbp2(monthly(s)).slice(1), months: CONFIG.finance.months }[k] ?? ''));
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rid = n => Math.random().toString(36).slice(2, 2 + n);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const energyCol = { A: '#00a651', B: '#50b848', C: '#bfd730', D: '#fff200', E: '#fdb913', F: '#f37021', G: '#ed1c24' };
+const params = new URLSearchParams(location.search);
+const FIXTURE = +params.get('fixture') || CONFIG.fixtureSize;
+
+/* ---------- message link: BroadcastChannel (same browser) + MQTT relay (cross-device) ---------- */
+function Link(sid, role, onMsg, onStatus) {
+  const seen = new Set(), inT = role === 'tv' ? 'c' : 's', outT = role === 'tv' ? 's' : 'c';
+  let bc = null, cl = null, bi = 0;
+  const handle = raw => {
+    let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
+    if (!m || m.from === role || seen.has(m.mid)) return;
+    seen.add(m.mid); if (seen.size > 300) seen.clear();
+    onMsg(m);
+  };
+  try { bc = new BroadcastChannel('ctv-' + sid); bc.onmessage = e => handle(e.data); } catch (e) {}
+  const connect = () => {
+    if (!window.mqtt) return;
+    const url = CONFIG.brokers[bi % CONFIG.brokers.length];
+    onStatus && onStatus('connecting');
+    try {
+      cl = mqtt.connect(url, { clientId: 'ctv_' + rid(10), clean: true, connectTimeout: 7000, reconnectPeriod: 0, keepalive: 30 });
+      cl.on('connect', () => { cl.subscribe(`ctv/${sid}/${inT}`); onStatus && onStatus('online'); api.onReady && api.onReady(); });
+      cl.on('message', (t, p) => handle(new TextDecoder().decode(p)));
+      const retry = () => { try { cl.end(true); } catch (e) {} cl = null; onStatus && onStatus('offline'); bi++; setTimeout(connect, 2500); };
+      cl.on('error', retry); cl.on('close', () => { if (cl) retry(); });
+    } catch (e) { onStatus && onStatus('offline'); }
+  };
+  const api = {
+    send(m) {
+      m.from = role; m.mid = rid(8); const j = JSON.stringify(m);
+      try { bc && bc.postMessage(j); } catch (e) {}
+      if (cl && cl.connected) cl.publish(`ctv/${sid}/${outT}`, j);
+    },
+    startRelay() {
+      if (window.mqtt) return connect();
+      const s = document.createElement('script'); s.src = CONFIG.mqttLib; s.onload = connect; s.onerror = () => onStatus && onStatus('offline');
+      document.head.appendChild(s);
+    }
+  };
+  return api;
+}
+
+/* =====================================================================
+   PHONE REMOTE: holds all the product detail so the TV stays clean
+   ===================================================================== */
+function createRemote(root, send) {
+  const cid = 'r' + rid(6);
+  let st = null, tab = 'watch', phase = 'connecting', dragging = false, saved = false;
+  const vib = () => { try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} };
+  const cmd = (a, v) => { vib(); send({ t: 'cmd', cid, a, v }); };
+  const hello = () => { phase = 'connecting'; render(); send({ t: 'hello', cid }); };
+
+  function watchTab() {
+    return `<h6>Choose what's on screen</h6><div class="cats">${CONFIG.categories.map(c =>
+      `<button class="cat ${st.cat === c.id ? 'on' : ''}" data-a="cat" data-v="${c.id}" style="background:${c.grad}"><span>${c.name}<br><small style="font-weight:500;font-size:12px;opacity:.85">${c.sub}</small></span></button>`).join('')}</div>
+      <h6>Volume</h6>
+      <div class="volbox"><button class="round" data-a="volstep" data-v="-10" aria-label="Volume down">−</button>
+        <div class="vmid"><b id="rvNum">${st.muted ? 'Muted' : st.vol}</b><input type="range" min="0" max="100" step="1" value="${st.vol}" id="rvR" aria-label="Volume"></div>
+        <button class="round" data-a="volstep" data-v="10" aria-label="Volume up">+</button></div>
+      <button class="tog" data-a="mute"><span><b>Mute</b><small>Silence the TV</small></span><i class="sw ${st.muted ? 'on' : ''}"></i></button>
+      <h6>See the difference</h6>
+      <button class="tog" data-a="demo"><span><b>Perfect black demo</b><small>Split screen: OLED vs a simulated LED-LCD</small></span><i class="sw ${st.demo ? 'on' : ''}"></i></button>`;
+  }
+  function sizesTab() {
+    return `<div class="note">Tap a size and <b>the picture on the TV changes to that exact size</b>, so you can see how big it would look at home. This display is ${st.fixture}".</div>
+      <div class="szl">${CONFIG.sizes.map(s => {
+      const d = dims(s.in), r = dist(s.in);
+      return `<button class="sz ${st.size === s.in ? 'on' : ''}" data-a="size" data-v="${s.in}"><span class="in">${s.in}"</span>
+        <span class="dm"><b>${Math.round(d.w)} × ${Math.round(d.h)} cm</b> screen<br>Sit ${r[0].toFixed(1)}–${r[1].toFixed(1)} m away</span>
+        <span class="pz"><b>${gbp(s.now)}</b><s>${gbp(s.was)}</s></span></button>`; }).join('')}</div>`;
+  }
+  function detailsTab() {
+    const s = sizeOf(st.size);
+    return `<h6>Why this TV</h6><div class="fl">${CONFIG.features.filter(f => !f.only || f.only.includes(s.in)).map(f => `<span>${f.t}</span>`).join('')}</div>
+      <h6>77" OLED range · launch prices</h6>${CONFIG.compare.map(c =>
+      `<div class="card ${c.id === 'C6' ? 'on' : ''}"><h4>${c.name} ${c.id === 'C6' ? '· this TV' : ''}</h4><div class="p">${gbp(c.price)}</div><p><b>${c.tag}.</b> ${c.d}</p></div>`).join('')}
+      <p class="tiny">Launch RRPs from What Hi-Fi. Descriptions are sample copy.</p>`;
+  }
+  function offersTab() {
+    const s = sizeOf(st.size);
+    return `<h6>Offers on the ${s.in}" model</h6>${CONFIG.promos.map(p =>
+      `<div class="promo"><small style="opacity:.75;font-weight:700;font-size:12px">${p.k}</small><h4>${esc(fill(p.h, s))}</h4><p>${esc(fill(p.p, s))}</p></div>`).join('')}
+      <h6>Keep this TV</h6>
+      ${saved ? `<div class="card"><h4>${s.in}" LG C6 · ${s.model}</h4><div class="p">${gbp(s.now)}</div><p>Saved. Take a screenshot, or open the product page to buy online or reserve in store.</p></div>
+        <a class="btn" href="${CONFIG.product.url}" target="_blank" rel="noopener">Open product page</a>`
+      : `<button class="btn" data-a="save">Save this TV to my phone</button>`}
+      <p class="tiny">Sample offers for demo only.</p>`;
+  }
+
+  function render() {
+    if (phase !== 'live' || !st) {
+      const msgs = {
+        connecting: `<div class="spin"></div><h2>Connecting to the TV…</h2><p>Hold on a second.</p>`,
+        busy: `<h2>Someone's using this TV</h2><p>Another customer has control. It frees up after ${CONFIG.idleSeconds} seconds without a tap.</p><button class="btn" data-x="retry">Try again</button>`,
+        ended: `<h2>Thanks for exploring</h2><p>Your session has ended. You can take control again any time.</p><button class="btn" data-x="retry">Take control again</button><a class="btn ghost" href="${CONFIG.product.url}" target="_blank" rel="noopener">View this TV online</a>`,
+        offline: `<h2>Can't reach the TV</h2><p>Check you're online, then try again.</p><button class="btn" data-x="retry">Try again</button>`
+      };
+      root.innerHTML = `<div class="rm"><header><div class="lg"><i>LG</i>C6 OLED</div></header><div class="msg"><div>${msgs[phase] || msgs.connecting}</div></div></div>`;
+      return;
+    }
+    const s = sizeOf(st.size);
+    const prev = root.querySelector('main'); const sc = prev ? prev.scrollTop : 0;
+    root.innerHTML = `<div class="rm">
+      <header><div class="lg"><i>LG</i>C6 OLED</div><span class="st"><i></i>Live on TV</span></header>
+      <div class="hero"><p>You're in control · ${catOf(st.cat).name} playing</p><h1>${s.in}" OLED evo AI C6</h1>
+        <div class="pp"><b>${gbp(s.now)}</b><s>${gbp(s.was)}</s><em>Save ${gbp(s.was - s.now)}</em></div></div>
+      <nav>${[['watch', 'Watch'], ['sizes', 'Sizes'], ['details', 'Details'], ['offers', 'Offers']].map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>
+      <main>${({ watch: watchTab, sizes: sizesTab, details: detailsTab, offers: offersTab })[tab]()}</main>
+      <footer><button class="btn ghost" data-a="help">${st.help ? 'Colleague called' : 'Ask a colleague'}</button><button class="btn ghost" data-x="end" style="flex:none;width:96px">Finish</button></footer>
+    </div>`;
+    root.querySelector('main').scrollTop = sc;
+    const r = root.querySelector('#rvR');
+    if (r) {
+      r.addEventListener('pointerdown', () => dragging = true);
+      r.addEventListener('input', () => { root.querySelector('#rvNum').textContent = r.value; });
+      r.addEventListener('change', () => { dragging = false; cmd('vol', +r.value); });
+    }
+  }
+
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button,a'); if (!b || !root.contains(b)) return;
+    if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
+    if (b.dataset.x === 'retry') return hello();
+    if (b.dataset.x === 'end') { send({ t: 'bye', cid }); phase = 'ended'; render(); return; }
+    const a = b.dataset.a; if (!a) return;
+    let v = b.dataset.v;
+    if (a === 'size' || a === 'volstep') v = +v;
+    if (a === 'save') { saved = true; render(); }
+    cmd(a, v);
+  });
+
+  function receive(m) {
+    if (m.to && m.to !== cid) return;
+    if (m.t === 'busy') { phase = 'busy'; render(); return; }
+    if (m.t === 'ended') { phase = 'ended'; render(); return; }
+    if (m.t === 'state') {
+      st = m.s;
+      if (st.controller === cid) phase = 'live';
+      else if (phase === 'live') phase = st.controller ? 'busy' : 'ended';
+      else if (phase === 'connecting' && st.controller && st.controller !== cid) phase = 'busy';
+      if (dragging && phase === 'live') return;
+      render();
+    }
+  }
+  render();
+  return { receive, hello, cid, setPhase(p) { phase = p; render(); } };
+}
+
+/* ===================== PHONE MODE ===================== */
+if (params.get('remote')) {
+  document.body.className = 'phone';
+  document.body.innerHTML = '<div id="phoneRoot"></div>';
+  const sid = params.get('remote');
+  let remote, timer;
+  const link = Link(sid, 'remote', m => { clearTimeout(timer); remote.receive(m); });
+  remote = createRemote(document.getElementById('phoneRoot'), m => link.send(m));
+  link.onReady = () => remote.hello();
+  link.startRelay();
+  setTimeout(() => remote.hello(), 400);
+  timer = setTimeout(() => remote.setPhase('offline'), 15000);
+} else {
+/* ===================== TV MODE ===================== */
+const stage = $('#stage'), media = $('#media'), att = $('#attract');
+const sid = params.get('screen') || store.get('ctv-sid', null) || rid(6);
+store.set('ctv-sid', sid);
+const state = { size: FIXTURE, fixture: FIXTURE, cat: CONFIG.categories[0].id, vol: 35, muted: false, demo: false, help: false, controller: null };
+if (!CONFIG.sizes.some(s => s.in === state.size)) state.size = CONFIG.defaultSize;
+let lastCmd = 0, sessionStart = 0, soundOn = false, simOpen = false, relay = 'off';
+const stats = store.get('ctv-stats', { sessions: 0, seconds: 0, cmds: {}, sizes: {}, cats: {}, help: 0, saves: 0 });
+const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
+const saveStats = () => store.set('ctv-stats', stats);
+
+function fit() {
+  const w = innerWidth - (simOpen && innerWidth > 900 ? 440 : 0), h = innerHeight;
+  const s = Math.min(w / 1920, h / 1080);
+  stage.style.transform = `translate(${(w - 1920 * s) / 2}px,${(h - 1080 * s) / 2}px) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+/* ---- media player: embedded clips -> blob URLs, one generation token so rapid taps never race ---- */
+const blobs = {};
+function blobFor(id) {
+  if (blobs[id] !== undefined) return blobs[id];
+  const el = document.getElementById('m-' + id);
+  const b64 = el ? el.textContent.trim() : '';
+  if (!b64 || b64.startsWith('__')) return (blobs[id] = 'media/' + id + '.mp4');
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return (blobs[id] = URL.createObjectURL(new Blob([u], { type: 'video/mp4' })));
+}
+const vids = [$('#vA'), $('#vB')], cv = $('#cv'), cx = cv.getContext('2d');
+let gen = 0, active = null;
+
+function applyVolume() {
+  const v = state.muted || !soundOn ? 0 : state.vol / 100;
+  vids.forEach(x => { x.volume = Math.min(1, v); x.muted = v === 0 || x !== active; });
+  Synth.level(active === cv ? v : 0);
+}
+function reveal(el) {
+  vids.forEach(v => { if (v !== el) { v.classList.add('hide'); v.pause(); } });
+  if (el === cv) { cv.classList.remove('hide'); Scene.start(); }
+  else { el.classList.remove('hide'); cv.classList.add('hide'); Scene.stop(); }
+  active = el; applyVolume(); $('#fade').style.opacity = 0;
+}
+function showCat(id, instant) {
+  const g = ++gen, c = catOf(id), url = c.synth ? null : blobFor(id);
+  if (!instant) $('#fade').style.opacity = 1;
+  setTimeout(() => {
+    if (g !== gen) return;
+    if (!url) return reveal(cv);
+    const nx = vids.find(v => v !== active) || vids[0];
+    nx.muted = true; nx.src = url;
+    const done = () => { if (g !== gen) { nx.pause(); return; } reveal(nx); };
+    const p = nx.play();
+    if (p && p.then) p.then(done, () => setTimeout(done, 300)); else done();
+  }, instant ? 0 : 260);
+}
+
+/* ---- true-size: scale the picture to the chosen screen size ---- */
+let frameT = 0;
+function applySize(showFrame) {
+  const k = state.size / FIXTURE, d = dims(state.size);
+  media.style.transform = `scale(${k})`;
+  const fr = $('#frame');
+  fr.style.width = Math.min(1920, 1920 * k) + 'px'; fr.style.height = Math.min(1080, 1080 * k) + 'px'; fr.classList.toggle('full', k > .999);
+  fr.querySelector('span').innerHTML = k > 1.001
+    ? `<b>${state.size}"</b> is bigger than this ${FIXTURE}" screen, so the edges are cropped`
+    : k < .999 ? `<b>${state.size}"</b> shown at true size · ${Math.round(d.w)} × ${Math.round(d.h)} cm` : `<b>${state.size}"</b> · this is the full screen`;
+  if (showFrame) { fr.classList.add('on'); clearTimeout(frameT); frameT = setTimeout(() => fr.classList.remove('on'), 3500); }
+}
+
+/* ---- Gaming scene: synthwave canvas ---- */
+const Scene = (() => {
+  const W = 1280, H = 720, HZ = 430; let raf = 0, t0 = 0;
+  const stars = Array.from({ length: 140 }, () => [Math.random() * W, Math.random() * HZ * .8, Math.random() * 1.6 + .3, Math.random() * 6]);
+  const sun = document.createElement('canvas'); sun.width = sun.height = 380;
+  { const g = sun.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 380);
+    gr.addColorStop(0, '#ffe76a'); gr.addColorStop(.5, '#ff7a3d'); gr.addColorStop(1, '#ff1f8e');
+    g.fillStyle = gr; g.beginPath(); g.arc(190, 190, 185, 0, 7); g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 9; i++) { const y = 200 + i * 20 + i * i * .9; g.fillRect(0, y, 380, 3 + i * 1.6); } }
+  const mts = (seed, amp, base) => { const p = []; for (let x = 0; x <= W; x += 40) p.push([x, base - Math.abs(Math.sin(x * .007 + seed) * amp + Math.sin(x * .023 + seed * 3) * amp * .4)]); return p; };
+  const m1 = mts(1, 110, HZ), m2 = mts(4, 60, HZ);
+  function draw(ts) {
+    const t = (ts - t0) / 1000;
+    const sky = cx.createLinearGradient(0, 0, 0, HZ); sky.addColorStop(0, '#05000f'); sky.addColorStop(1, '#3a0060');
+    cx.fillStyle = sky; cx.fillRect(0, 0, W, HZ);
+    for (const s of stars) { cx.globalAlpha = .4 + .6 * Math.abs(Math.sin(t * 1.3 + s[3])); cx.fillStyle = '#fff'; cx.fillRect(s[0], s[1], s[2], s[2]); }
+    cx.globalAlpha = 1;
+    const glow = cx.createRadialGradient(W / 2, HZ - 60, 40, W / 2, HZ - 60, 420); glow.addColorStop(0, 'rgba(255,60,160,.45)'); glow.addColorStop(1, 'rgba(255,60,160,0)');
+    cx.fillStyle = glow; cx.fillRect(0, 0, W, HZ);
+    cx.drawImage(sun, W / 2 - 190, HZ - 300 + Math.sin(t * .3) * 6);
+    [[m1, '#16002a', '#ff3fbf'], [m2, '#0b0018', '#36e0ff']].forEach(([m, f, s]) => {
+      cx.beginPath(); cx.moveTo(0, HZ); m.forEach(p => cx.lineTo(p[0], p[1])); cx.lineTo(W, HZ); cx.closePath();
+      cx.fillStyle = f; cx.fill(); cx.strokeStyle = s; cx.lineWidth = 1.5; cx.stroke();
+    });
+    cx.fillStyle = '#07000f'; cx.fillRect(0, HZ, W, H - HZ);
+    cx.globalCompositeOperation = 'lighter';
+    const sp = (t * 1.6) % 1;
+    for (let i = 0; i < 22; i++) {
+      const z = i + 1 - sp, y = HZ + 260 / z * 1.05; if (y > H + 4) continue;
+      cx.strokeStyle = `rgba(255,60,200,${Math.min(1, 1.6 / z)})`; cx.lineWidth = Math.max(1, 3 / z);
+      cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke();
+    }
+    for (let i = -20; i <= 20; i++) { cx.strokeStyle = 'rgba(80,220,255,.55)'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(W / 2 + i * 14, HZ); cx.lineTo(W / 2 + i * 150, H); cx.stroke(); }
+    const cxp = W / 2 + Math.sin(t * .9) * 160, cyp = H - 110;
+    cx.fillStyle = 'rgba(255,40,120,.9)'; cx.beginPath(); cx.moveTo(cxp - 70, cyp + 30); cx.lineTo(cxp, cyp - 18); cx.lineTo(cxp + 70, cyp + 30); cx.closePath(); cx.fill();
+    cx.fillStyle = 'rgba(80,230,255,.9)'; cx.fillRect(cxp - 60, cyp + 26, 22, 6); cx.fillRect(cxp + 38, cyp + 26, 22, 6);
+    for (let k = 0; k < 6; k++) { cx.fillStyle = `rgba(255,60,200,${.25 - k * .04})`; cx.fillRect(cxp - 55, cyp + 34 + k * 9, 110, 5); }
+    cx.globalCompositeOperation = 'source-over';
+    raf = requestAnimationFrame(draw);
+  }
+  return { start() { if (!raf) { t0 = performance.now(); raf = requestAnimationFrame(draw); } }, stop() { cancelAnimationFrame(raf); raf = 0; } };
+})();
+
+/* ---- Gaming soundtrack: tiny WebAudio synth ---- */
+const Synth = (() => {
+  let ac = null, out = null, timer = 0, step = 0, next = 0;
+  const notes = [57, 60, 64, 69, 72, 69, 64, 60, 55, 59, 62, 67, 71, 67, 62, 59];
+  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+  function tone(f, t, d, type, g) { const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.value = f; a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(a); a.connect(out); o.start(t); o.stop(t + d + .02); }
+  function kick(t) { const o = ac.createOscillator(), a = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + .18); a.gain.setValueAtTime(.9, t); a.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(a); a.connect(out); o.start(t); o.stop(t + .32); }
+  function tick() {
+    while (next < ac.currentTime + .12) {
+      const s = step % 16;
+      tone(hz(notes[s]), next, .18, 'sawtooth', .11);
+      if (s % 4 === 0) kick(next);
+      if (s % 8 === 0) tone(hz(notes[0] - 24 + (step % 32 < 16 ? 0 : -2)), next, 1.1, 'triangle', .3);
+      next += 60 / 110 / 4; step++;
+    }
+  }
+  return {
+    unlock() {
+      if (ac) return; const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      ac = new C(); out = ac.createGain(); out.gain.value = 0;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; out.connect(lp); lp.connect(ac.destination);
+    },
+    level(v) {
+      if (!ac) return;
+      out.gain.setTargetAtTime(v * .5, ac.currentTime, .08);
+      if (v > 0 && !timer) { next = ac.currentTime + .05; timer = setInterval(tick, 25); }
+      if (v === 0 && timer) { clearInterval(timer); timer = 0; }
+    }
+  };
+})();
+
+/* ---- attract overlays ---- */
+let rotI = 0;
+function renderProduct() {
+  const s = sizeOf(CONFIG.defaultSize);
+  $('#ltSize').textContent = s.in;
+  $('#ltNow').textContent = gbp(s.now);
+  $('#ltWas').textContent = gbp(s.was);
+  $('#ltSave').textContent = 'Save ' + gbp(s.was - s.now);
+  $('#ltFin').innerHTML = `or <b>${gbp2(monthly(s))}/month</b> · ${CONFIG.finance.apr}% APR, ${CONFIG.finance.months} months`;
+  const en = $('#ltEn'); en.textContent = s.energy; en.style.background = energyCol[s.energy] || '#ccc';
+  $('#rot').innerHTML = CONFIG.ctaLines.map((l, i) => `<span class="${i === 0 ? 'on' : ''}">${esc(l)}</span>`).join('');
+}
+const feats = () => CONFIG.features.filter(f => !f.only || f.only.includes(CONFIG.defaultSize));
+setInterval(() => {
+  const sp = [...document.querySelectorAll('#rot span')]; if (!sp.length) return;
+  sp[rotI % sp.length].classList.remove('on'); rotI++; sp[rotI % sp.length].classList.add('on');
+}, 2600);
+
+/* phases: clean -> CTA (QR) -> CTA + product info -> clean.  Sides swap every cycle (screen-burn care). */
+let phaseT = [], cycle = 0;
+function clearPhases() { phaseT.forEach(clearTimeout); phaseT = []; att.className = att.classList.contains('l') ? 'l' : 'r'; }
+function attractCycle() {
+  clearPhases(); if (state.controller) return;
+  const A = CONFIG.attract, side = cycle % 2 ? 'l' : 'r'; cycle++;
+  att.className = side;
+  const f = feats(); $('#ltFeat').textContent = f[cycle % f.length].t;
+  phaseT.push(setTimeout(() => { if (!state.controller) att.className = side + ' cta'; }, A.clean * 1000));
+  phaseT.push(setTimeout(() => { if (!state.controller) att.className = side + ' cta info'; }, (A.clean + 4) * 1000));
+  phaseT.push(setTimeout(() => { if (!state.controller) att.className = side + ' cta'; }, (A.clean + 4 + A.info) * 1000));
+  phaseT.push(setTimeout(() => { if (!state.controller) att.className = side; }, (A.clean + A.cta) * 1000));
+  phaseT.push(setTimeout(attractCycle, (A.clean + A.cta + 3) * 1000));
+}
+let nextContent = Date.now() + CONFIG.attract.contentEvery * 1000;
+
+/* ---- in-control feedback ---- */
+let pillT = 0, helloT = 0;
+function pill(txt, vol) {
+  $('#pillTxt').textContent = txt; $('#pill').classList.toggle('vol', !!vol);
+  if (vol) $('#pillVb').style.width = (state.muted ? 0 : state.vol) + '%';
+  $('#pill').classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => $('#pill').classList.remove('on'), 1800);
+}
+function hello(h, p, ms) { $('#helloH').textContent = h; $('#helloP').textContent = p; $('#hello').classList.add('on'); clearTimeout(helloT); helloT = setTimeout(() => $('#hello').classList.remove('on'), ms || 2600); }
+function renderState() {
+  $('#demo').classList.toggle('hide', !state.demo);
+}
+
+/* ---- QR ---- */
+function hostBase() {
+  const h = store.get('ctv-host', '') || '';
+  if (h) return h.split('?')[0];
+  return /^https?:/.test(location.protocol) ? location.origin + location.pathname : '';
+}
+function drawQR() {
+  const b = hostBase(), url = b ? `${b}?remote=${sid}` : `remote-demo:${sid}`;
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  const n = q.getModuleCount(); let p = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c} ${r}h1v1h-1z`;
+  const w = $('#qrw');
+  w.innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path d="${p}" fill="#111"/></svg><div class="demo">Click to try the remote on screen</div>`;
+  w.classList.toggle('dm', !b);
+}
+
+/* ---- control logic ---- */
+let link = null, sim = null;
+function broadcast(m) { if (link) link.send(m); if (sim) sim.receive(JSON.parse(JSON.stringify(m))); }
+function pushState() { broadcast({ t: 'state', s: { ...state } }); renderState(); }
+
+function apply(a, v) {
+  switch (a) {
+    case 'size': state.size = sizeOf(v).in; bump(stats.sizes, state.size); applySize(true); break;
+    case 'cat': { const c = catOf(v); if (c.id !== state.cat) { state.cat = c.id; bump(stats.cats, c.id); showCat(c.id); } pill(c.name); break; }
+    case 'vol': state.vol = Math.max(0, Math.min(100, Math.round(+v))); state.muted = false; applyVolume(); volFeedback(); break;
+    case 'volstep': state.vol = Math.max(0, Math.min(100, state.vol + (+v))); state.muted = false; applyVolume(); volFeedback(); break;
+    case 'mute': state.muted = !state.muted; applyVolume(); volFeedback(); break;
+    case 'demo': state.demo = !state.demo; $('#demo').classList.remove('quiet'); setTimeout(() => $('#demo').classList.add('quiet'), 5000); break;
+    case 'help': if (!state.help) { state.help = true; stats.help++; hello('A colleague is on the way', 'Stay here, someone will be with you shortly', 5000); setTimeout(() => { state.help = false; pushState(); }, 6000); } break;
+    case 'save': stats.saves++; break;
+  }
+}
+function volFeedback() { pill(state.muted ? 'Muted' : soundOn ? 'Volume ' + state.vol : 'Sound is off on this screen', true); }
+
+function takeControl() {
+  clearPhases(); att.className = att.className.replace(/ ?(cta|info)/g, '');
+  hello('You\'re in control', 'Use your phone to change size, content and volume');
+}
+function release(why) {
+  const c = state.controller; if (!c) return;
+  stats.seconds += Math.round((Date.now() - sessionStart) / 1000); saveStats();
+  state.controller = null; state.demo = false; state.help = false; state.size = FIXTURE; applySize(false);
+  broadcast({ t: 'ended', to: c }); pushState();
+  hello('Thanks for exploring', why === 'timeout' ? 'Scan the code any time to take control again' : 'Scan the code any time to come back', 2400);
+  nextContent = Date.now() + CONFIG.attract.contentEvery * 1000;
+  setTimeout(attractCycle, 2600);
+}
+function onMsg(m) {
+  const now = Date.now();
+  if (m.t === 'hello') {
+    if (!state.controller || state.controller === m.cid || now - lastCmd > CONFIG.idleSeconds * 1000) {
+      if (state.controller && state.controller !== m.cid) release('timeout');
+      if (state.controller !== m.cid) { stats.sessions++; sessionStart = now; saveStats(); takeControl(); }
+      state.controller = m.cid; lastCmd = now; pushState();
+    } else broadcast({ t: 'busy', to: m.cid });
+  } else if (m.t === 'cmd') {
+    if (m.cid !== state.controller) { broadcast({ t: 'busy', to: m.cid }); return; }
+    lastCmd = now; bump(stats.cmds, m.a); saveStats(); apply(m.a, m.v); pushState();
+  } else if (m.t === 'bye') { if (m.cid === state.controller) release('bye'); }
+}
+
+/* ---- timers: idle release, attract content rotation, pixel shift ---- */
+setInterval(() => {
+  const now = Date.now();
+  if (state.controller && now - lastCmd > CONFIG.idleSeconds * 1000) release('timeout');
+  if (!state.controller && now > nextContent) {
+    nextContent = now + CONFIG.attract.contentEvery * 1000;
+    const i = CONFIG.categories.findIndex(c => c.id === state.cat);
+    state.cat = CONFIG.categories[(i + 1) % CONFIG.categories.length].id; showCat(state.cat); pushState();
+  }
+}, 1000);
+setInterval(() => { att.style.transform = `translate(${Math.round(Math.random() * 12 - 6)}px,${Math.round(Math.random() * 10 - 5)}px)`; }, 45000);
+
+/* ---- sound unlock, simulator, staff panel, keys ---- */
+function unlockSound() { if (soundOn) return; soundOn = true; Synth.unlock(); $('#sound').remove(); applyVolume(); }
+document.addEventListener('pointerdown', unlockSound);
+document.addEventListener('keydown', unlockSound);
+
+function openSim(on) {
+  simOpen = on; $('#sim').classList.toggle('on', on); fit();
+  if (on && !sim) sim = createRemote($('#simPhone'), m => onMsg(JSON.parse(JSON.stringify(m))));
+  if (on) sim.hello();
+}
+$('#tryBtn').onclick = () => openSim(!simOpen);
+$('#simX').onclick = () => openSim(false);
+$('#qrw').addEventListener('click', () => openSim(true));
+let mouseT = 0;
+document.addEventListener('mousemove', () => { $('#tryBtn').classList.remove('away'); document.body.style.cursor = ''; clearTimeout(mouseT); mouseT = setTimeout(() => { $('#tryBtn').classList.add('away'); document.body.style.cursor = 'none'; }, 3500); });
+
+function renderStaff() {
+  const bars = (o, lab) => { const e = Object.entries(o), m = Math.max(1, ...e.map(x => x[1])); return e.length ? e.sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row"><span>${esc(lab(k))}</span><b>${v}</b></div><div class="bar"><i style="width:${v / m * 100}%"></i></div>`).join('') : '<p class="note">No data yet.</p>'; };
+  const avg = stats.sessions ? Math.round(stats.seconds / stats.sessions) : 0;
+  $('#staff').innerHTML = `<h3>Screen performance (this browser)</h3>
+    <div class="row"><span>Customer sessions</span><b>${stats.sessions}</b></div>
+    <div class="row"><span>Average session</span><b>${avg}s</b></div>
+    <div class="row"><span>Colleague requests</span><b>${stats.help}</b></div>
+    <div class="row"><span>Saved to phone</span><b>${stats.saves}</b></div>
+    <h3>Sizes viewed</h3>${bars(stats.sizes, k => k + '"')}
+    <h3>Content chosen</h3>${bars(stats.cats, k => catOf(k).name)}
+    <h3>Set-up</h3>
+    <div class="row"><span>Screen ID</span><b>${esc(sid)}</b></div>
+    <div class="row"><span>Fixture size (true-size scaling)</span><b>${FIXTURE}"</b></div>
+    <div class="row"><span>Relay</span><b>${esc(relay)}</b></div>
+    <label for="hostIn">Hosted URL of this file (used in the QR code)</label>
+    <input id="hostIn" placeholder="https://your-host/tv.html" value="${esc(store.get('ctv-host', ''))}">
+    <button id="hostSave">Save URL</button><button id="statsReset">Reset stats</button><button id="staffX">Close</button>
+    <p class="note">The QR code works when this file is opened from a web address. Opened as a local file, the QR is in demo mode: use the on-screen remote. True-size scaling assumes the screen is ${FIXTURE}"; add <b>?fixture=65</b> to the URL for a different fixture.</p>
+    <h3>Keys</h3><p class="note"><kbd>R</kbd> remote · <kbd>A</kbd> this panel · <kbd>F</kbd> full screen</p>`;
+  $('#hostSave').onclick = () => { store.set('ctv-host', $('#hostIn').value.trim()); drawQR(); startRelay(); renderStaff(); };
+  $('#statsReset').onclick = () => { Object.assign(stats, { sessions: 0, seconds: 0, cmds: {}, sizes: {}, cats: {}, help: 0, saves: 0 }); saveStats(); renderStaff(); };
+  $('#staffX').onclick = () => $('#staff').classList.remove('on');
+}
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'r') openSim(!simOpen);
+  else if (k === 'a' || k === 's') { renderStaff(); $('#staff').classList.toggle('on'); }
+  else if (k === 'f') { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (x) {} }
+});
+
+function startRelay() {
+  if (!link) link = Link(sid, 'tv', onMsg, s => { relay = s; });
+  if (hostBase() && relay === 'off') { relay = 'connecting'; link.startRelay(); }
+}
+
+/* ---- boot ---- */
+renderProduct(); drawQR(); startRelay(); applySize(false); showCat(state.cat, true); renderState(); attractCycle();
+}
+}
+</script>
+</body>
+</html>
